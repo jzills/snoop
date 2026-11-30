@@ -34,9 +34,10 @@ type Segment struct {
 
 // JSONSegments splits a result into JSON and other text, so command
 // output such as `{"state":"OPEN"}` followed by `exit 0` can show its JSON
-// indented. The whole result is one JSON value, or each line that is a
-// JSON object or array on its own is indented; JSON already spread over
-// lines is left alone. It reports false when there's no JSON to indent,
+// indented. The whole result is one JSON value, or each line that holds
+// a JSON object, or an array of objects or arrays, is indented. Lines that
+// indenting wouldn't spread out, such as `[1, 2, 3]` or `{}` in a log, and
+// the indented lines of JSON already spread over lines, are left alone. It reports false when there's no JSON to indent,
 // and for results over maxJSON bytes.
 func JSONSegments(s string) ([]Segment, bool) {
 	if len(s) > maxJSON {
@@ -49,8 +50,10 @@ func JSONSegments(s string) ([]Segment, bool) {
 	found := false
 	for _, line := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
 		seg := Segment{Text: line, Raw: line}
-		if js, ok := IndentJSON(line); ok {
-			seg, found = Segment{js, line, true}, true
+		if spreads(line) {
+			if js, ok := IndentJSON(line); ok {
+				seg, found = Segment{js, line, true}, true
+			}
 		}
 		if n := len(out); n > 0 && out[n-1].JSON == seg.JSON {
 			out[n-1].Text += "\n" + seg.Text
@@ -63,6 +66,31 @@ func JSONSegments(s string) ([]Segment, bool) {
 		return nil, false
 	}
 	return out, true
+}
+
+// spreads reports whether line, starting at its first column, is a JSON
+// object with keys or an array holding an object or array, so indenting
+// it would spread it over lines that read better than the one.
+func spreads(line string) bool {
+	if line == "" || line[0] != '{' && line[0] != '[' {
+		return false
+	}
+	var v any
+	if json.Unmarshal([]byte(line), &v) != nil {
+		return false
+	}
+	switch v := v.(type) {
+	case map[string]any:
+		return len(v) > 0
+	case []any:
+		for _, e := range v {
+			switch e.(type) {
+			case map[string]any, []any:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Fit keeps segments to n lines in all. A JSON run whose indented form

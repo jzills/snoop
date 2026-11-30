@@ -150,11 +150,14 @@ func TestJSONSegments(t *testing.T) {
 	}{
 		{"whole", `{"a":1}`, []seg{{"{\n  \"a\": 1\n}", `{"a":1}`, true}}},
 		{"exit code after", "{\"a\":1}\nexit 0", []seg{{"{\n  \"a\": 1\n}", `{"a":1}`, true}, {"exit 0", "exit 0", false}}},
-		{"text before", "tagged\n[1]", []seg{{"tagged", "tagged", false}, {"[\n  1\n]", "[1]", true}}},
+		{"text before", "tagged\n[{\"a\":1}]", []seg{{"tagged", "tagged", false}, {"[\n  {\n    \"a\": 1\n  }\n]", `[{"a":1}]`, true}}},
 		{"one per line", "{\"a\":1}\n{\"b\":2}\ndone", []seg{{"{\n  \"a\": 1\n}\n{\n  \"b\": 2\n}", "{\"a\":1}\n{\"b\":2}", true}, {"done", "done", false}}},
 		{"error between", "HTTP 401: Bad credentials\n{\"m\":\"x\"}\n9:### Heading\n26:## Other", []seg{
 			{"HTTP 401: Bad credentials", "HTTP 401: Bad credentials", false}, {"{\n  \"m\": \"x\"\n}", `{"m":"x"}`, true}, {"9:### Heading\n26:## Other", "9:### Heading\n26:## Other", false}}},
 		{"already indented", "{\n  \"a\": 1\n}\nexit 0", nil},
+		{"indented with empty values", "{\n  \"items\": [\n    {},\n    []\n  ],\n  \"x\": {}\n}\nexit 0", nil},
+		{"indented last element", "{\n  \"items\": [\n    {}\n  ]\n}\nexit 0", nil},
+		{"plain list in a log", "collected 3 items\n[1, 2, 3]\n[]\n{}\nPASSED", nil},
 		{"no JSON", "ok\n{not json}", nil},
 		{"too big", "[" + strings.Repeat("1,", maxJSON) + "1]\nexit 0", nil},
 	}
