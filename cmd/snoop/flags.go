@@ -207,7 +207,9 @@ var commands = []string{"export", "hook", "hooks"}
 
 // parseMain parses snoop's own flags up to a command, returning the
 // command and its arguments, or the session after which more flags may
-// follow, in f.args.
+// follow, in f.args. A word after -- is a session, never a command, and
+// --help before a command asks for the command's help. Any other flag of
+// snoop's own before a command is an error, since the command ignores it.
 func parseMain(args []string) (f *cliFlags, cmd string, cmdArgs []string, err error) {
 	f = newCLIFlags()
 	f.fs.SetInterspersed(false)
@@ -218,7 +220,19 @@ func parseMain(args []string) (f *cliFlags, cmd string, cmdArgs []string, err er
 	if len(rest) == 0 {
 		return f, "", nil, nil
 	}
+	if f.fs.ArgsLenAtDash() == 0 {
+		f.args = rest
+		return f, "", nil, nil
+	}
 	if slices.Contains(commands, rest[0]) {
+		var set []string
+		f.fs.Visit(func(fl *pflag.Flag) { set = append(set, fl.Name) })
+		switch {
+		case len(set) == 1 && f.help:
+			return f, rest[0], append([]string{"--help"}, rest[1:]...), nil
+		case len(set) > 0:
+			return f, "", nil, fmt.Errorf("snoop %s doesn't take --%s", rest[0], set[0])
+		}
 		return f, rest[0], rest[1:], nil
 	}
 	f.fs.SetInterspersed(true)

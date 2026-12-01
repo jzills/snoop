@@ -105,8 +105,7 @@ func TestParseMainFindsCommandAfterFlags(t *testing.T) {
 		cmdArgs, rest []string
 	}{
 		{[]string{"export", "64f3", "-o", "x.md"}, "export", []string{"64f3", "-o", "x.md"}, nil},
-		{[]string{"--bell", "export", "64f3"}, "export", []string{"64f3"}, nil},
-		{[]string{"-f", "hooks", "status", "--project"}, "hooks", []string{"status", "--project"}, nil},
+		{[]string{"hooks", "status", "--project"}, "hooks", []string{"status", "--project"}, nil},
 		{[]string{"64f3", "--bell"}, "", nil, []string{"64f3"}},
 		{[]string{"64f3", "extra"}, "", nil, []string{"64f3", "extra"}},
 		{[]string{"--bell", "64f3", "-f"}, "", nil, []string{"64f3"}},
@@ -123,5 +122,24 @@ func TestParseMainFindsCommandAfterFlags(t *testing.T) {
 	f, _, _, err := parseMain([]string{"64f3", "--bell"})
 	if err != nil || !f.bell {
 		t.Errorf("a flag after the session wasn't parsed: %v", err)
+	}
+}
+
+func TestParseMainAfterDashIsNotACommand(t *testing.T) {
+	f, cmd, _, err := parseMain([]string{"--", "export", "--bell"})
+	if err != nil || cmd != "" || fmt.Sprint(f.args) != "[export --bell]" || f.bell {
+		t.Errorf("cmd %q, args %q, bell %v, err %v; want a session named export", cmd, f.args, f.bell, err)
+	}
+}
+
+func TestParseMainFlagsBeforeACommand(t *testing.T) {
+	_, cmd, cmdArgs, err := parseMain([]string{"--help", "hooks"})
+	if err != nil || cmd != "hooks" || fmt.Sprint(cmdArgs) != "[--help]" {
+		t.Errorf("--help hooks: cmd %q, args %q, err %v; want the command's help", cmd, cmdArgs, err)
+	}
+	for _, args := range [][]string{{"--version", "export", "64f3"}, {"--notify", "export", "64f3"}, {"--bell", "export", "64f3"}, {"-f", "hooks", "status"}} {
+		if _, _, _, err := parseMain(args); err == nil {
+			t.Errorf("%q: want an error for a flag the command doesn't take", args)
+		}
 	}
 }
