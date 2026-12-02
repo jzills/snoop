@@ -49,7 +49,7 @@ func newCLIFlags() *cliFlags {
 	fs.StringVar(&f.project, "project", "", "the project `dir` that --follow uses (default: the current directory)")
 	fs.StringVar(&f.alerts, "alerts", "error,turn,ask,cost,long", "the comma-separated `list` of alerts that ring the bell or notify, from "+strings.Join(ui.AlertKinds, ","))
 	fs.BoolVar(&f.bell, "bell", false, "ring the terminal bell on alerts")
-	fs.Var(&f.notify, "notify", "send desktop notifications on alerts: auto, terminal or system")
+	fs.Var(&f.notify, "notify", "how to send desktop notifications on alerts: auto, terminal, system or off (default: on where they're sure to show)")
 	fs.Lookup("notify").NoOptDefVal = notify.Auto
 	fs.DurationVar(&f.stall, "stall", 30*time.Second, "alert when a tool call has no result after this long (0 disables)")
 	fs.DurationVar(&f.longTurn, "long-turn", 0, "alert when a turn has run this long, such as 15m (0 disables)")
@@ -250,7 +250,9 @@ func allFlags(fs *pflag.FlagSet) []*pflag.Flag {
 	return out
 }
 
-// notifyFlag is --notify: bare it means auto, or it names a way to notify.
+// notifyFlag is --notify: bare it means auto, or it names a way to notify,
+// or off. Left out, it is empty and snoop notifies where notify.Default
+// finds a sure way.
 type notifyFlag string
 
 func (f *notifyFlag) String() string { return string(*f) }
@@ -259,9 +261,9 @@ func (f *notifyFlag) Type() string { return "mode" }
 
 func (f *notifyFlag) Set(v string) error {
 	switch v {
-	case notify.Auto, notify.Terminal, notify.System:
+	case notify.Auto, notify.Terminal, notify.System, notify.Off:
 	default:
-		return fmt.Errorf("want auto, terminal or system")
+		return fmt.Errorf("want auto, terminal, system or off")
 	}
 	*f = notifyFlag(v)
 	return nil

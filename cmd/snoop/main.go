@@ -112,8 +112,15 @@ func main() {
 	opts := ui.Options{Root: root, ProjectDir: store.ProjectDir(root, cwd), Follow: f.follow, Live: f.live,
 		Stall: f.stall, Limits: ui.Limits{Cost: f.costAlert, LongTurn: f.longTurn}, Bell: f.bell, BellOn: map[string]bool{}, CacheDir: summary.DefaultDir(),
 		AsksDir: review.AsksDir(), ListeningFile: review.ListeningFile(), InboxDir: review.InboxDir(), TurnsDir: review.TurnsDir()}
-	if f.notify != "" {
-		s, err := notify.Choose(string(f.notify), notify.Env{Getenv: os.Getenv, LookPath: exec.LookPath, GOOS: runtime.GOOS, Out: os.Stderr})
+	env := notify.Env{Getenv: os.Getenv, LookPath: exec.LookPath, GOOS: runtime.GOOS, Out: os.Stderr}
+	switch f.notify {
+	case notify.Off:
+	case "":
+		if s := notify.Default(env); s != nil {
+			opts.Notifier = s
+		}
+	default:
+		s, err := notify.Choose(string(f.notify), env)
 		if err != nil {
 			fail(err)
 		}

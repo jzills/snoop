@@ -38,7 +38,7 @@ Flags can come before or after the session.
 | `--cost-alert DOLLARS` | `0` | raise the cost alert each time a session's cost passes another multiple of this, such as `5`. `0` disables it |
 | `--long-turn DURATION` | `0` | raise the long-turn alert when a turn has run this long, such as `15m`. `0` disables it |
 | `--bell` | off | ring the terminal bell on the alerts chosen with `--alerts` |
-| `--notify[=MODE]` | off | send desktop notifications on those alerts. `MODE` is `auto` (the default), `terminal` or `system` |
+| `--notify[=MODE]` | on where sure to show | send desktop notifications on those alerts. `MODE` is `auto` (bare `--notify`), `terminal`, `system` or `off` |
 | `--alerts LIST` | `error,turn,ask,cost,long` | which alerts ring the bell or notify: any of `error`, `stall`, `turn`, `compact`, `ctx`, `ask`, `cost`, `long` |
 | `--help`, `-h` | | show the commands and flags |
 | `--version` | | print the version and exit |

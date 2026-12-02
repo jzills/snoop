@@ -85,7 +85,7 @@ The live board lists every session at work across your projects, with the ones w
 </p>
 
 ```sh
-snoop --live --notify    # every running session, with desktop notifications
+snoop --live    # every running session, with desktop notifications
 ```
 
 When a session asks for permission, the request appears in full under the list.
@@ -121,7 +121,7 @@ See the [cost and context guide](https://j.zills.io/snoop/docs/guides/cost-and-c
 ## Alerts
 
 While a session runs, the header flags a failed tool call, a stalled one, a finished turn, a compaction, a nearly full context or a permission request.
-With `--notify`, the same alerts arrive as desktop notifications through your terminal or the system, over SSH and in WSL too.
+The same alerts arrive as desktop notifications through your terminal or the system, in WSL too, and over SSH with `--notify`.
 With `--cost-alert 5` and `--long-turn 15m`, a runaway session gets flagged as well.
 
 See the [alerts reference](https://j.zills.io/snoop/docs/reference/alerts/) for more.
