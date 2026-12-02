@@ -82,10 +82,10 @@ That's Claude Code's behavior with or without snoop.
 
 ## Notifications
 
-Add `--notify` to get a desktop notification when a session needs you:
+While snoop's window is in the background, it sends a desktop notification when a session needs you:
 
 ```sh
-snoop --live --notify
+snoop --live
 ```
 
 Each notification names the session and what happened:
@@ -97,12 +97,13 @@ Your turn · finished after 2m10s
 
 By default snoop notifies when a turn ends, when a tool call fails, and when a session asks for permission (`Bash wants to run npm test`).
 Choose others with `--alerts`, for example `--alerts turn,stall,error` to include sessions waiting on a tool call.
+To turn notifications off, add `--notify=off`.
 
 To catch a runaway session, set a cost or time limit.
 With `--cost-alert 5`, snoop alerts each time a session spends another $5, and with `--long-turn 15m`, it alerts when a turn has run for 15 minutes:
 
 ```sh
-snoop --live --notify --cost-alert 5 --long-turn 15m
+snoop --live --cost-alert 5 --long-turn 15m
 ```
 
 Nothing is sent while snoop's window has focus.

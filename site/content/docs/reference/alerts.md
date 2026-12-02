@@ -26,19 +26,21 @@ Press `!` to jump to the event that raised it.
 Calls that run a subagent, through the Agent tool or a forked skill, never raise `stall`.
 
 The `cost` and `long` alerts catch a runaway session.
-Each needs its limit, such as `snoop --live --notify --cost-alert 5 --long-turn 15m`.
+Each needs its limit, such as `snoop --live --cost-alert 5 --long-turn 15m`.
 A session's cost while it runs is an estimate from its tokens, so the alert says "about".
 Neither alert counts what a session had reached when snoop opened it: the cost alert starts from what was already spent, and a turn already past the limit isn't alerted.
 
 ## Bell and notifications
 
-The bell and desktop notifications are both off by default.
-With `--bell`, snoop rings the terminal bell, and with `--notify` it sends a desktop notification, both for the alerts chosen with `--alerts` (by default `error,turn,ask,cost,long`):
+Desktop notifications are on by default wherever snoop has a way to deliver them that is sure to show, and the bell is off.
+With `--bell`, snoop rings the terminal bell, and with notifications on it sends a desktop notification, both for the alerts chosen with `--alerts` (by default `error,turn,ask,cost,long`):
 
 ```sh
 snoop --follow --bell
-snoop --live --notify --alerts turn,stall,error
+snoop --live --alerts turn,stall,error
 ```
+
+To turn notifications off, use `--notify=off`.
 
 While either is on, the top bar shows it beside "snoop" on every screen:
 
@@ -65,12 +67,14 @@ For each environment, snoop picks one way to deliver notifications:
 | Where snoop runs | Delivered by |
 | --- | --- |
 | iTerm2, WezTerm, Ghostty, kitty | the terminal's own notifications. Clicking one focuses the tab |
-| over SSH | the terminal's own, so they appear on your machine, not the server |
+| over SSH | the terminal's own, so they appear on your machine, not the server; only with `--notify` |
 | WSL | a Windows toast, through `powershell.exe` |
 | macOS, other terminals | `osascript` |
 | Linux desktop | `notify-send` |
-| anywhere else | the terminal's escape sequence (OSC 777) |
+| anywhere else | the terminal's escape sequence (OSC 777); only with `--notify` |
 
+Over SSH in another terminal, and where no system notifier is found, notifications stay off unless you ask for them, because the terminal might print the escape sequence as text.
+In those places, `--notify` turns them on.
 To override the choice, use `--notify=terminal` or `--notify=system`.
 
 ## When notifications are held back

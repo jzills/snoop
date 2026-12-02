@@ -23,6 +23,7 @@ Please [open an issue](https://github.com/jzills/snoop/issues) with your Claude 
 - **On Linux:** notifications need `notify-send`, from `libnotify-bin` or `libnotify`, and a running desktop session.
 - **While snoop has focus:** none are sent while you're looking at snoop.
   Switch to another window to test.
+- **Over SSH or without a system notifier:** notifications are off by default there, so add `--notify`.
 - **Wrong method:** force one with `--notify=terminal` or `--notify=system`.
 
 If sending fails, snoop shows the error in its footer.

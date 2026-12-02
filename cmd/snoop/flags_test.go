@@ -42,6 +42,10 @@ func TestParseFlags(t *testing.T) {
 	if f.notify != "system" || f.stall.String() != "1m0s" {
 		t.Errorf("notify %q, stall %v", f.notify, f.stall)
 	}
+	f = newCLIFlags()
+	if err := parseFlags(f.fs, []string{"--notify=off"}); err != nil || f.notify != "off" {
+		t.Errorf("--notify=off: notify %q, err %v", f.notify, err)
+	}
 }
 
 func TestParseFlagsRejects(t *testing.T) {
@@ -52,7 +56,7 @@ func TestParseFlagsRejects(t *testing.T) {
 		{[]string{"-follow"}, "use --follow, with two dashes, not -follow"},
 		{[]string{"-stall=1m"}, "use --stall"},
 		{[]string{"--f"}, "unknown flag: --f"},
-		{[]string{"--notify=loud"}, "want auto, terminal or system"},
+		{[]string{"--notify=loud"}, "want auto, terminal, system or off"},
 	} {
 		err := parseFlags(newCLIFlags().fs, c.args)
 		if err == nil || !strings.Contains(err.Error(), c.want) {

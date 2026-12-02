@@ -35,6 +35,7 @@ const (
 	Auto     = "auto"
 	Terminal = "terminal"
 	System   = "system"
+	Off      = "off"
 )
 
 // Env is what Choose reads, so tests can describe any machine.
@@ -43,6 +44,24 @@ type Env struct {
 	LookPath func(string) (string, error)
 	GOOS     string
 	Out      io.Writer // where terminal sequences go
+}
+
+// Default picks how to deliver notes when no mode was asked for. It only
+// picks a way that is sure to show them: the terminal's own where it is
+// native, or the system's when snoop runs on the machine in front of you.
+// It reports nil elsewhere, such as over SSH in an unknown terminal, where
+// an escape sequence might show as text instead.
+func Default(env Env) Sender {
+	if nativeTerminal(env.Getenv) {
+		return terminal{getenv: env.Getenv, out: env.Out}
+	}
+	if env.Getenv("SSH_CONNECTION") != "" || env.Getenv("SSH_TTY") != "" {
+		return nil
+	}
+	if s := system(env); s != nil {
+		return s
+	}
+	return nil
 }
 
 // Choose picks how to deliver notes. Auto prefers the terminal where its
