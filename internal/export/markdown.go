@@ -10,6 +10,7 @@ import (
 	json "github.com/goccy/go-json"
 
 	"github.com/jzills/snoop/internal/parse"
+	"github.com/jzills/snoop/internal/syntax"
 )
 
 // Tool results longer than this are cut, with a note.
@@ -126,7 +127,7 @@ func tool(e *parse.Event) string {
 	lang, body := Input(t)
 	b.WriteString(fence(lang, body))
 	if t.HasResult && t.Result != "" {
-		b.WriteString("\nResult:\n\n" + fence("", capLines(t.Result, maxResultLines)))
+		b.WriteString("\nResult:\n\n" + resultBlocks(t.Result, t.IsError))
 	}
 	b.WriteString("\n</details>\n")
 	return b.String()
@@ -167,6 +168,28 @@ func Diff(old, nw string) string {
 		b.WriteString("+ " + l + "\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// resultBlocks fences a result, its JSON indented in json blocks.
+func resultBlocks(res string, isErr bool) string {
+	segs, ok := syntax.JSONSegments(res)
+	if !ok || isErr {
+		return fence("", capLines(res, maxResultLines))
+	}
+	segs, more := syntax.Fit(segs, maxResultLines)
+	var b strings.Builder
+	for i, sg := range segs {
+		lang := ""
+		if sg.JSON {
+			lang = "json"
+		}
+		body := sg.Text
+		if more > 0 && i == len(segs)-1 {
+			body += fmt.Sprintf("\n… %d more lines", more)
+		}
+		b.WriteString(fence(lang, body))
+	}
+	return b.String()
 }
 
 // fence wraps body in a code fence longer than any backtick run inside it.

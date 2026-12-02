@@ -11,8 +11,8 @@
 package main
 
 import (
-	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,9 +20,9 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/spf13/pflag"
 
 	"github.com/jzills/snoop/internal/export"
 	"github.com/jzills/snoop/internal/notify"
@@ -70,62 +70,63 @@ func versionText() string {
 }
 
 func main() {
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	follow := flag.Bool("follow", false, "follow the newest session for the project and switch to new ones")
-	flag.BoolVar(follow, "f", false, "shorthand for --follow")
-	live := flag.Bool("live", false, "show every session written in the last 30 minutes, across projects")
-	project := flag.String("project", "", "project directory (default: current directory)")
-	stall := flag.Duration("stall", 30*time.Second, "alert when a tool call has no result after this long (0 disables)")
-	ring := flag.Bool("bell", false, "ring the terminal bell on alerts")
-	var notifyMode notifyFlag
-	flag.Var(&notifyMode, "notify", "send desktop notifications on alerts: auto (bare --notify), terminal or system")
-	costAlert := flag.Float64("cost-alert", 0, "alert each time a session's cost passes another multiple of this many dollars, such as 5 (0 disables)")
-	longTurn := flag.Duration("long-turn", 0, "alert when a turn has run this long, such as 15m (0 disables)")
-	alerts := flag.String("alerts", "error,turn,ask,cost,long", "alerts that ring the bell or notify: "+strings.Join(ui.AlertKinds, ","))
-	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: snoop [--follow | --live] [--project dir] [--bell] [--notify] [--version] [session-id|path]\n\n")
-		flag.PrintDefaults()
+	f, cmd, cmdArgs, err := parseMain(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "snoop: %v\nRun snoop --help for usage.\n", err)
+		os.Exit(2)
 	}
-	flag.Parse()
-	if *showVersion {
+	switch cmd {
+	case "export":
+		exportCmd(store.Root(), cmdArgs)
+		return
+	case "hook":
+		hookCmd(cmdArgs)
+		return
+	case "hooks":
+		hooksCmd(store.Root(), cmdArgs)
+		return
+	}
+	if f.help {
+		f.usage(os.Stdout)
+		return
+	}
+	if f.version {
 		fmt.Println(versionText())
 		return
 	}
-
-	root := store.Root()
-	switch flag.Arg(0) {
-	case "export":
-		exportCmd(root, flag.Args()[1:])
-		return
-	case "hook":
-		hookCmd(flag.Args()[1:])
-		return
-	case "hooks":
-		hooksCmd(root, flag.Args()[1:])
-		return
+	if len(f.args) > 1 {
+		fail(fmt.Errorf("open one session at a time, not %d", len(f.args)))
 	}
-	cwd := *project
+	root := store.Root()
+	cwd := f.project
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
 	cwd, _ = filepath.Abs(cwd)
-	if *costAlert < 0 || *longTurn < 0 {
+	if f.costAlert < 0 || f.longTurn < 0 {
 		fail(fmt.Errorf("--cost-alert and --long-turn can't be negative"))
 	}
-	if *live && (*follow || flag.NArg() > 0) {
+	if f.live && (f.follow || len(f.args) > 0) {
 		fail(fmt.Errorf("--live shows every session; it can't be combined with --follow or a session"))
 	}
-	opts := ui.Options{Root: root, ProjectDir: store.ProjectDir(root, cwd), Follow: *follow, Live: *live,
-		Stall: *stall, Limits: ui.Limits{Cost: *costAlert, LongTurn: *longTurn}, Bell: *ring, BellOn: map[string]bool{}, CacheDir: summary.DefaultDir(),
+	opts := ui.Options{Root: root, ProjectDir: store.ProjectDir(root, cwd), Follow: f.follow, Live: f.live,
+		Stall: f.stall, Limits: ui.Limits{Cost: f.costAlert, LongTurn: f.longTurn}, Bell: f.bell, BellOn: map[string]bool{}, CacheDir: summary.DefaultDir(),
 		AsksDir: review.AsksDir(), ListeningFile: review.ListeningFile(), InboxDir: review.InboxDir(), TurnsDir: review.TurnsDir()}
-	if notifyMode != "" {
-		s, err := notify.Choose(string(notifyMode), notify.Env{Getenv: os.Getenv, LookPath: exec.LookPath, GOOS: runtime.GOOS, Out: os.Stderr})
+	env := notify.Env{Getenv: os.Getenv, LookPath: exec.LookPath, GOOS: runtime.GOOS, Out: os.Stderr}
+	switch f.notify {
+	case notify.Off:
+	case "":
+		if s := notify.Default(env); s != nil {
+			opts.Notifier = s
+		}
+	default:
+		s, err := notify.Choose(string(f.notify), env)
 		if err != nil {
 			fail(err)
 		}
 		opts.Notifier = s
 	}
-	for _, k := range strings.Split(*alerts, ",") {
+	for _, k := range strings.Split(f.alerts, ",") {
 		k = strings.TrimSpace(k)
 		if k == "" {
 			continue
@@ -137,13 +138,13 @@ func main() {
 	}
 
 	switch {
-	case flag.NArg() > 0:
-		p, err := resolve(root, flag.Arg(0))
+	case len(f.args) > 0:
+		p, err := resolve(root, f.args[0])
 		if err != nil {
 			fail(err)
 		}
 		opts.Path = p
-	case *follow:
+	case f.follow:
 		p, err := store.Newest(opts.ProjectDir)
 		if err != nil {
 			fail(fmt.Errorf("no sessions for %s (looked in %s)", cwd, opts.ProjectDir))
@@ -152,7 +153,7 @@ func main() {
 	}
 
 	app := ui.New(opts)
-	_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run()
+	_, err = tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run()
 	app.Close()
 	if err != nil {
 		fail(err)
@@ -161,19 +162,12 @@ func main() {
 
 // exportCmd writes a whole session as Markdown, without thinking blocks.
 func exportCmd(root string, args []string) {
-	fs := flag.NewFlagSet("export", flag.ExitOnError)
-	out := fs.String("o", "", "write to this file instead of stdout")
-	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: snoop export <session-id|path> [-o file]\n\n")
-		fs.PrintDefaults()
-	}
-	fs.Parse(args)
-	// Allow the flag after the session too.
+	fs := pflag.NewFlagSet("export", pflag.ContinueOnError)
+	out := fs.StringP("output", "o", "", "write to this `file` instead of stdout")
+	parseCommand(fs, args, func(w io.Writer) {
+		fmt.Fprintf(w, "Usage:\n  snoop export <session-id|path> [-o file]\n\nWrite a session as Markdown, without thinking blocks.\n\nFlags:\n%s", flagTable(allFlags(fs), 0))
+	})
 	rest := fs.Args()
-	if len(rest) > 1 {
-		fs.Parse(rest[1:])
-		rest = append(rest[:1], fs.Args()...)
-	}
 	if len(rest) != 1 {
 		fs.Usage()
 		os.Exit(2)
@@ -216,24 +210,4 @@ func resolve(root, arg string) (string, error) {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "snoop:", err)
 	os.Exit(1)
-}
-
-// notifyFlag is --notify: bare it means auto, or it names a way to notify.
-type notifyFlag string
-
-func (f *notifyFlag) String() string   { return string(*f) }
-func (f *notifyFlag) IsBoolFlag() bool { return true }
-
-func (f *notifyFlag) Set(v string) error {
-	switch v {
-	case "true":
-		v = notify.Auto
-	case "false":
-		v = ""
-	case notify.Auto, notify.Terminal, notify.System:
-	default:
-		return fmt.Errorf("want auto, terminal or system")
-	}
-	*f = notifyFlag(v)
-	return nil
 }

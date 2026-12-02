@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -117,5 +118,76 @@ func BenchmarkLinesGo(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		Lines("x.go", src)
+	}
+}
+
+func TestIndentJSON(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+		ok             bool
+	}{
+		{"object", `{"a":1,"b":[true,null]}`, "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null\n  ]\n}", true},
+		{"array with space", "  [1, 2]\n", "[\n  1,\n  2\n]", true},
+		{"looks like JSON", `{"a":1} trailing`, "", false},
+		{"bare string", `"text"`, "", false},
+		{"plain text", "ok", "", false},
+		{"too big", "[" + strings.Repeat("1,", maxJSON) + "1]", "", false},
+	}
+	for _, c := range cases {
+		got, ok := IndentJSON(c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%s: IndentJSON = %q, %v; want %q, %v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestJSONSegments(t *testing.T) {
+	type seg = Segment
+	cases := []struct {
+		name string
+		in   string
+		want []seg
+	}{
+		{"whole", `{"a":1}`, []seg{{"{\n  \"a\": 1\n}", `{"a":1}`, true}}},
+		{"exit code after", "{\"a\":1}\nexit 0", []seg{{"{\n  \"a\": 1\n}", `{"a":1}`, true}, {"exit 0", "exit 0", false}}},
+		{"text before", "tagged\n[{\"a\":1}]", []seg{{"tagged", "tagged", false}, {"[\n  {\n    \"a\": 1\n  }\n]", `[{"a":1}]`, true}}},
+		{"one per line", "{\"a\":1}\n{\"b\":2}\ndone", []seg{{"{\n  \"a\": 1\n}\n{\n  \"b\": 2\n}", "{\"a\":1}\n{\"b\":2}", true}, {"done", "done", false}}},
+		{"error between", "HTTP 401: Bad credentials\n{\"m\":\"x\"}\n9:### Heading\n26:## Other", []seg{
+			{"HTTP 401: Bad credentials", "HTTP 401: Bad credentials", false}, {"{\n  \"m\": \"x\"\n}", `{"m":"x"}`, true}, {"9:### Heading\n26:## Other", "9:### Heading\n26:## Other", false}}},
+		{"already indented", "{\n  \"a\": 1\n}\nexit 0", nil},
+		{"indented with empty values", "{\n  \"items\": [\n    {},\n    []\n  ],\n  \"x\": {}\n}\nexit 0", nil},
+		{"indented last element", "{\n  \"items\": [\n    {}\n  ]\n}\nexit 0", nil},
+		{"plain list in a log", "collected 3 items\n[1, 2, 3]\n[]\n{}\nPASSED", nil},
+		{"no JSON", "ok\n{not json}", nil},
+		{"too big", "[" + strings.Repeat("1,", maxJSON) + "1]\nexit 0", nil},
+	}
+	for _, c := range cases {
+		got, ok := JSONSegments(c.in)
+		if ok != (c.want != nil) || fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: JSONSegments = %v, %v; want %v", c.name, got, ok, c.want)
+		}
+	}
+}
+
+func TestFit(t *testing.T) {
+	segs, _ := JSONSegments("tagged\n{\"a\":1,\"b\":2}\ndone\nexit 0")
+	cases := []struct {
+		n         int
+		wantTexts []string
+		wantMore  int
+	}{
+		{20, []string{"tagged", "{\n  \"a\": 1,\n  \"b\": 2\n}", "done\nexit 0"}, 0},
+		{3, []string{"tagged", `{"a":1,"b":2}`, "done"}, 1},
+		{1, []string{"tagged"}, 3},
+	}
+	for _, c := range cases {
+		got, more := Fit(segs, c.n)
+		var texts []string
+		for _, sg := range got {
+			texts = append(texts, sg.Text)
+		}
+		if fmt.Sprint(texts) != fmt.Sprint(c.wantTexts) || more != c.wantMore {
+			t.Errorf("Fit(%d) = %q, %d; want %q, %d", c.n, texts, more, c.wantTexts, c.wantMore)
+		}
 	}
 }

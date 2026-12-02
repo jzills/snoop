@@ -132,3 +132,32 @@ func TestClaimOnce(t *testing.T) {
 		t.Error("claims without a directory should always succeed")
 	}
 }
+
+func TestDefault(t *testing.T) {
+	wsl := map[string]string{"WSL_DISTRO_NAME": "Ubuntu", "WT_SESSION": "x"}
+	for _, tc := range []struct {
+		name string
+		env  Env
+		want string // "" for none
+	}{
+		{"WSL in Windows Terminal", envOf(wsl, "linux", "powershell.exe"), "windows toast"},
+		{"WSL without interop", envOf(wsl, "linux"), ""},
+		{"macOS Terminal.app", envOf(map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, "darwin", "osascript"), "osascript"},
+		{"iTerm2", envOf(map[string]string{"TERM_PROGRAM": "iTerm.app"}, "darwin", "osascript"), "terminal"},
+		{"kitty", envOf(map[string]string{"KITTY_WINDOW_ID": "1"}, "linux"), "terminal"},
+		{"iTerm2 over SSH", envOf(map[string]string{"SSH_CONNECTION": "1 2 3 4", "LC_TERMINAL": "iTerm2"}, "linux"), "terminal"},
+		{"unknown terminal over SSH", envOf(map[string]string{"SSH_CONNECTION": "1 2 3 4", "DISPLAY": ":0"}, "linux", "notify-send"), ""},
+		{"Linux desktop", envOf(map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, "linux", "notify-send"), "notify-send"},
+		{"Linux console", envOf(nil, "linux", "notify-send"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ""
+			if s := Default(tc.env); s != nil {
+				got = s.Name()
+			}
+			if got != tc.want {
+				t.Errorf("Default = %q; want %q", got, tc.want)
+			}
+		})
+	}
+}
